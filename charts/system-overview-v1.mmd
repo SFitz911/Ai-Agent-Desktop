@@ -1,0 +1,114 @@
+%% system-overview-v1.mmd
+%% Offline AI Agent. Files go through OCR, speech-to-text, and sentence embeddings into a local FAISS index. A local Ollama model answers questions, with no cloud services.
+%% House palette from charts/README.md: dark fill, vivid stroke. Arrow color is the origin layer.
+%% linkStyle index N is edge N in the order below.
+
+flowchart TB
+  subgraph USERS["1 · Users"]
+    USER["Person<br/>browser or terminal"]
+  end
+
+  subgraph ENTRY["2 · Entry and run"]
+    GRADIO["Gradio web UI<br/>chat · upload · process<br/>local port 7860"]
+    CLI["Terminal chat<br/>python main.py terminal"]
+    RUN["Local Python run<br/>venv · pip install -r requirements.txt"]
+  end
+
+  subgraph CORE["3 · Core agent"]
+    AGENT["OfflineAIAgent<br/>main.py orchestration"]
+    QA["QA chain<br/>top 3 chunks into prompt"]
+  end
+
+  subgraph PROC["4 · Processing"]
+    DOCP["PDF processor<br/>PyMuPDF text · 1000 char chunks"]
+    IMGP["Image processor<br/>pytesseract OCR"]
+    AUDP["Audio processor<br/>speech to text chunks"]
+  end
+
+  subgraph MODELS["5 · ML models"]
+    WHISPER["Whisper base model<br/>speech to text"]
+    EMB["Sentence embeddings<br/>all-MiniLM-L6-v2"]
+    OLLAMA["Ollama server<br/>phi3:mini default · mistral optional"]
+  end
+
+  subgraph STORE["6 · Local storage"]
+    DATA["data folders<br/>pdfs · images · audio · processed"]
+    VSTORE["FAISS vector store<br/>models/faiss_index.faiss and .pkl"]
+    CHATDB["SQLite chat log<br/>logs/chat_history.db"]
+  end
+
+  subgraph LEGEND["Legend · node and arrow colors"]
+    direction LR
+    C_ORANGE["Orange · entry UI"]
+    C_GREEN["Green · local run"]
+    C_TEAL["Teal · core agent"]
+    C_AMBER["Amber · processing"]
+    C_PURPLE["Purple · ML models"]
+    C_BLUE["Blue · local storage"]
+  end
+
+  USER --> GRADIO
+  USER --> CLI
+  GRADIO -->|upload files| DATA
+  GRADIO -->|ask question| AGENT
+  CLI --> AGENT
+  RUN -->|python main.py| AGENT
+  AGENT -->|process files| DOCP
+  AGENT -->|process files| IMGP
+  AGENT -->|process files| AUDP
+  DATA -->|pdfs| DOCP
+  DATA -->|images| IMGP
+  DATA -->|audio| AUDP
+  AUDP -->|transcribe| WHISPER
+  DOCP -->|chunks| VSTORE
+  IMGP -->|chunks| VSTORE
+  AUDP -->|chunks| VSTORE
+  VSTORE -->|embed text| EMB
+  AGENT -->|question| QA
+  QA -->|search top k| VSTORE
+  VSTORE -->|matching chunks| QA
+  QA -->|prompt| OLLAMA
+  OLLAMA -->|answer| QA
+  QA -->|answer and sources| AGENT
+  AGENT -->|log query| CHATDB
+  AGENT -->|reply| GRADIO
+  GRADIO -->|reply| USER
+  AGENT -.->|status check| OLLAMA
+
+  style USER fill:#7c2d12,stroke:#fb923c,color:#ffedd5,stroke-width:2px
+  style GRADIO fill:#7c2d12,stroke:#fb923c,color:#ffedd5,stroke-width:2px
+  style CLI fill:#7c2d12,stroke:#fb923c,color:#ffedd5,stroke-width:2px
+  style RUN fill:#14532d,stroke:#4ade80,color:#dcfce7,stroke-width:2px
+  style AGENT fill:#134e4a,stroke:#2dd4bf,color:#ccfbf1,stroke-width:2px
+  style QA fill:#134e4a,stroke:#2dd4bf,color:#ccfbf1,stroke-width:2px
+  style DOCP fill:#78350f,stroke:#fbbf24,color:#fef3c7,stroke-width:2px
+  style IMGP fill:#78350f,stroke:#fbbf24,color:#fef3c7,stroke-width:2px
+  style AUDP fill:#78350f,stroke:#fbbf24,color:#fef3c7,stroke-width:2px
+  style WHISPER fill:#3b0764,stroke:#c084fc,color:#f3e8ff,stroke-width:2px
+  style EMB fill:#3b0764,stroke:#c084fc,color:#f3e8ff,stroke-width:2px
+  style OLLAMA fill:#3b0764,stroke:#c084fc,color:#f3e8ff,stroke-width:2px
+  style DATA fill:#1e3a5f,stroke:#60a5fa,color:#e0f2fe,stroke-width:2px
+  style VSTORE fill:#1e3a5f,stroke:#60a5fa,color:#e0f2fe,stroke-width:2px
+  style CHATDB fill:#1e3a5f,stroke:#60a5fa,color:#e0f2fe,stroke-width:2px
+  style C_ORANGE fill:#7c2d12,stroke:#fb923c,color:#ffedd5,stroke-width:2px
+  style C_GREEN fill:#14532d,stroke:#4ade80,color:#dcfce7,stroke-width:2px
+  style C_TEAL fill:#134e4a,stroke:#2dd4bf,color:#ccfbf1,stroke-width:2px
+  style C_AMBER fill:#78350f,stroke:#fbbf24,color:#fef3c7,stroke-width:2px
+  style C_PURPLE fill:#3b0764,stroke:#c084fc,color:#f3e8ff,stroke-width:2px
+  style C_BLUE fill:#1e3a5f,stroke:#60a5fa,color:#e0f2fe,stroke-width:2px
+
+  style USERS fill:#431407,stroke:#fb923c,color:#ffedd5
+  style ENTRY fill:#052e16,stroke:#4ade80,color:#dcfce7
+  style CORE fill:#042f2e,stroke:#2dd4bf,color:#ccfbf1
+  style PROC fill:#451a03,stroke:#fbbf24,color:#fef3c7
+  style MODELS fill:#2e1065,stroke:#c084fc,color:#f3e8ff
+  style STORE fill:#0c1a2e,stroke:#60a5fa,color:#e0f2fe
+  style LEGEND fill:#1f2937,stroke:#6b7280,color:#e5e7eb
+
+  linkStyle 0,1,2,3,4,25 stroke:#fb923c,stroke-width:2px
+  linkStyle 5 stroke:#4ade80,stroke-width:2px
+  linkStyle 6,7,8,17,18,20,22,23,24,26 stroke:#2dd4bf,stroke-width:2px
+  linkStyle 9,10,11 stroke:#60a5fa,stroke-width:2px
+  linkStyle 12,13,14,15 stroke:#fbbf24,stroke-width:2px
+  linkStyle 16,19 stroke:#60a5fa,stroke-width:2px
+  linkStyle 21 stroke:#c084fc,stroke-width:2px
